@@ -1,0 +1,618 @@
+<?xml version="1.0" ?>
+<sdf version="1.9">
+  <world name="kamikaze_world">
+
+    <!-- Physics: 1 ms timestep, real-time, friction contacts -->
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system"          name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system"    name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-contact-system"          name="gz::sim::systems::Contact"/>
+    <plugin filename="gz-sim-particle-emitter-system" name="gz::sim::systems::ParticleEmitter"/>
+
+    <!-- Wind: 2.5 m/s at 0.7 rad — matches swarm_node.py wind model -->
+    <plugin filename="gz-sim-wind-effects-system" name="gz::sim::systems::WindEffects">
+      <force_approximation_threshold_abs>1.0</force_approximation_threshold_abs>
+      <horizontal>
+        <magnitude><constant>2.5</constant></magnitude>
+        <direction><constant>0.7</constant></direction>
+      </horizontal>
+    </plugin>
+
+    <!-- Scene: warm desert sunlight + atmospheric haze -->
+    <scene>
+      <ambient>0.45 0.42 0.38 1</ambient>
+      <background>0.52 0.62 0.78 1</background>
+      <shadows>true</shadows>
+      <sky><clouds><speed>10</speed></clouds></sky>
+      <fog>
+        <color>0.78 0.75 0.70 1</color>
+        <type>exponential</type>
+        <density>0.012</density>
+      </fog>
+    </scene>
+
+    <!-- Directional sun -->
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 100 0 0 0</pose>
+      <diffuse>1.0 0.95 0.80 1</diffuse>
+      <specular>0.35 0.30 0.25 1</specular>
+      <direction>-0.5 0.2 -0.9</direction>
+    </light>
+
+    <!-- Soft fill (horizon scatter) -->
+    <light type="directional" name="fill">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 40 0 0 0</pose>
+      <diffuse>0.28 0.32 0.44 1</diffuse>
+      <direction>0.6 -0.2 -0.4</direction>
+    </light>
+
+    <!-- ═══════════════════════════════════════
+         GROUND PLANE with surface friction
+         ═══════════════════════════════════════ -->
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="col">
+          <geometry><plane><normal>0 0 1</normal><size>2000 2000</size></plane></geometry>
+          <surface>
+            <friction><ode><mu>0.85</mu><mu2>0.85</mu2></ode></friction>
+            <contact><ode><max_vel>0.1</max_vel><min_depth>0.001</min_depth></ode></contact>
+          </surface>
+        </collision>
+        <visual name="vis">
+          <geometry><plane><normal>0 0 1</normal><size>2000 2000</size></plane></geometry>
+          <material>
+            <ambient>0.84 0.74 0.52 1</ambient>
+            <diffuse>0.84 0.74 0.52 1</diffuse>
+            <specular>0.04 0.04 0.04 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         PAVED ROAD (approach corridor)
+         ═══════════════════════════════════════ -->
+    <model name="road">
+      <static>true</static>
+      <pose>50 0 0.005 0 0 0</pose>
+      <link name="link">
+        <visual name="vis">
+          <geometry><box><size>100 6 0.01</size></box></geometry>
+          <material>
+            <ambient>0.25 0.25 0.25 1</ambient>
+            <diffuse>0.25 0.25 0.25 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         4 × TARGETS  (all with PosePublisher)
+         ═══════════════════════════════════════ -->
+
+    <!-- target_0: Convoy leader — drone0's objective -->
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/SUV</uri>
+      <name>target_0</name>
+      <pose>80 0 0.5 0 0 1.57</pose>
+      <plugin filename="gz-sim-pose-publisher-system"
+              name="gz::sim::systems::PosePublisher">
+        <publish_link_pose>false</publish_link_pose>
+        <publish_model_pose>true</publish_model_pose>
+        <use_pose_vector_msg>false</use_pose_vector_msg>
+        <static_publisher>true</static_publisher>
+        <static_update_frequency>10</static_update_frequency>
+      </plugin>
+    </include>
+
+    <!-- target_1: Right-flank SUV — drone1's objective -->
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/SUV</uri>
+      <name>target_1</name>
+      <pose>92 18 0.5 0 0 2.8</pose>
+      <plugin filename="gz-sim-pose-publisher-system"
+              name="gz::sim::systems::PosePublisher">
+        <publish_link_pose>false</publish_link_pose>
+        <publish_model_pose>true</publish_model_pose>
+        <use_pose_vector_msg>false</use_pose_vector_msg>
+        <static_publisher>true</static_publisher>
+        <static_update_frequency>10</static_update_frequency>
+      </plugin>
+    </include>
+
+    <!-- target_2: Left-flank Pickup — drone2's objective -->
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Pickup</uri>
+      <name>target_2</name>
+      <pose>86 -20 0.1 0 0 -0.4</pose>
+      <plugin filename="gz-sim-pose-publisher-system"
+              name="gz::sim::systems::PosePublisher">
+        <publish_link_pose>false</publish_link_pose>
+        <publish_model_pose>true</publish_model_pose>
+        <use_pose_vector_msg>false</use_pose_vector_msg>
+        <static_publisher>true</static_publisher>
+        <static_update_frequency>10</static_update_frequency>
+      </plugin>
+    </include>
+
+    <!-- target_3: Rear-guard SUV — drone3's objective -->
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/SUV</uri>
+      <name>target_3</name>
+      <pose>70 12 0.5 0 0 0.8</pose>
+      <plugin filename="gz-sim-pose-publisher-system"
+              name="gz::sim::systems::PosePublisher">
+        <publish_link_pose>false</publish_link_pose>
+        <publish_model_pose>true</publish_model_pose>
+        <use_pose_vector_msg>false</use_pose_vector_msg>
+        <static_publisher>true</static_publisher>
+        <static_update_frequency>10</static_update_frequency>
+      </plugin>
+    </include>
+
+    <!-- ═══════════════════════════════════════
+         ENEMY COMPOUND — Watchtower
+         ═══════════════════════════════════════ -->
+    <model name="watchtower">
+      <static>true</static>
+      <pose>65 -8 0 0 0 0</pose>
+      <link name="body">
+        <!-- Tower column -->
+        <visual name="column">
+          <geometry><box><size>2.2 2.2 9</size></box></geometry>
+          <pose>0 0 4.5 0 0 0</pose>
+          <material><ambient>0.45 0.38 0.28 1</ambient><diffuse>0.45 0.38 0.28 1</diffuse></material>
+        </visual>
+        <!-- Observation deck -->
+        <visual name="deck">
+          <geometry><box><size>3.5 3.5 1.2</size></box></geometry>
+          <pose>0 0 10.1 0 0 0</pose>
+          <material><ambient>0.38 0.32 0.22 1</ambient><diffuse>0.38 0.32 0.22 1</diffuse></material>
+        </visual>
+        <collision name="col">
+          <geometry><box><size>2.2 2.2 11</size></box></geometry>
+          <pose>0 0 5.5 0 0 0</pose>
+        </collision>
+      </link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         COMPOUND — Radar / Comms Tower
+         ═══════════════════════════════════════ -->
+    <model name="radar_tower">
+      <static>true</static>
+      <pose>40 2 0 0 0 0</pose>
+      <link name="pole">
+        <visual name="v_pole">
+          <geometry><cylinder><radius>0.2</radius><length>14</length></cylinder></geometry>
+          <pose>0 0 7 0 0 0</pose>
+          <material><ambient>0.28 0.28 0.28 1</ambient><diffuse>0.28 0.28 0.28 1</diffuse></material>
+        </visual>
+        <visual name="dish">
+          <geometry><box><size>4 0.25 2.5</size></box></geometry>
+          <pose>0 0 15 0 0 0</pose>
+          <material>
+            <ambient>0.12 0.48 0.22 1</ambient>
+            <diffuse>0.12 0.48 0.22 1</diffuse>
+            <emissive>0.0 0.12 0.0 1</emissive>
+          </material>
+        </visual>
+        <collision name="col">
+          <geometry><cylinder><radius>0.2</radius><length>14</length></cylinder></geometry>
+          <pose>0 0 7 0 0 0</pose>
+        </collision>
+      </link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         COMPOUND — Fuel Storage Tanks (cluster)
+         ═══════════════════════════════════════ -->
+    <model name="fuel_tank_A">
+      <static>true</static><pose>88 7 0 0 0 0</pose>
+      <link name="link">
+        <visual name="v"><geometry><cylinder><radius>0.9</radius><length>3</length></cylinder></geometry>
+          <pose>0 0 1.5 0 0 0</pose>
+          <material><ambient>0.14 0.38 0.14 1</ambient><diffuse>0.14 0.38 0.14 1</diffuse><specular>0.5 0.5 0.5 1</specular></material>
+        </visual>
+        <collision name="c"><geometry><cylinder><radius>0.9</radius><length>3</length></cylinder></geometry><pose>0 0 1.5 0 0 0</pose></collision>
+      </link>
+    </model>
+    <model name="fuel_tank_B">
+      <static>true</static><pose>90 5 0 0 0 0</pose>
+      <link name="link">
+        <visual name="v"><geometry><cylinder><radius>0.9</radius><length>3</length></cylinder></geometry>
+          <pose>0 0 1.5 0 0 0</pose>
+          <material><ambient>0.14 0.38 0.14 1</ambient><diffuse>0.14 0.38 0.14 1</diffuse><specular>0.5 0.5 0.5 1</specular></material>
+        </visual>
+        <collision name="c"><geometry><cylinder><radius>0.9</radius><length>3</length></cylinder></geometry><pose>0 0 1.5 0 0 0</pose></collision>
+      </link>
+    </model>
+    <model name="fuel_tank_C">
+      <static>true</static><pose>86 8 0 1.5708 0 0</pose>
+      <link name="link">
+        <visual name="v"><geometry><cylinder><radius>0.9</radius><length>3</length></cylinder></geometry>
+          <pose>0 0 1.5 0 0 0</pose>
+          <material><ambient>0.14 0.38 0.14 1</ambient><diffuse>0.14 0.38 0.14 1</diffuse><specular>0.5 0.5 0.5 1</specular></material>
+        </visual>
+        <collision name="c"><geometry><cylinder><radius>0.9</radius><length>3</length></cylinder></geometry><pose>0 0 1.5 0 0 0</pose></collision>
+      </link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         COMPOUND — Sandbag / Concrete Barriers
+         ═══════════════════════════════════════ -->
+    <model name="barrier_1"><static>true</static><pose>72 -5 0 0 0 0</pose>
+      <link name="l"><visual name="v"><geometry><box><size>8 1.2 1.1</size></box></geometry>
+        <pose>0 0 0.55 0 0 0</pose><material><ambient>0.62 0.57 0.42 1</ambient><diffuse>0.62 0.57 0.42 1</diffuse></material></visual>
+        <collision name="c"><geometry><box><size>8 1.2 1.1</size></box></geometry><pose>0 0 0.55 0 0 0</pose></collision></link>
+    </model>
+    <model name="barrier_2"><static>true</static><pose>72 8 0 0 0 1.57</pose>
+      <link name="l"><visual name="v"><geometry><box><size>6 1.2 1.1</size></box></geometry>
+        <pose>0 0 0.55 0 0 0</pose><material><ambient>0.62 0.57 0.42 1</ambient><diffuse>0.62 0.57 0.42 1</diffuse></material></visual>
+        <collision name="c"><geometry><box><size>6 1.2 1.1</size></box></geometry><pose>0 0 0.55 0 0 0</pose></collision></link>
+    </model>
+    <model name="barrier_3"><static>true</static><pose>95 -8 0 0 0 0.4</pose>
+      <link name="l"><visual name="v"><geometry><box><size>7 1.2 1.1</size></box></geometry>
+        <pose>0 0 0.55 0 0 0</pose><material><ambient>0.62 0.57 0.42 1</ambient><diffuse>0.62 0.57 0.42 1</diffuse></material></visual>
+        <collision name="c"><geometry><box><size>7 1.2 1.1</size></box></geometry><pose>0 0 0.55 0 0 0</pose></collision></link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         COMPOUND — Military Tents (box prisms)
+         ═══════════════════════════════════════ -->
+    <model name="tent_1"><static>true</static><pose>85 25 0 0 0 0.5</pose>
+      <link name="l">
+        <visual name="walls"><geometry><box><size>6 4 2.5</size></box></geometry><pose>0 0 1.25 0 0 0</pose>
+          <material><ambient>0.38 0.45 0.28 1</ambient><diffuse>0.38 0.45 0.28 1</diffuse></material></visual>
+        <collision name="c"><geometry><box><size>6 4 2.5</size></box></geometry><pose>0 0 1.25 0 0 0</pose></collision>
+      </link>
+    </model>
+    <model name="tent_2"><static>true</static><pose>76 22 0 0 0 -0.3</pose>
+      <link name="l">
+        <visual name="walls"><geometry><box><size>5 3.5 2.2</size></box></geometry><pose>0 0 1.1 0 0 0</pose>
+          <material><ambient>0.38 0.45 0.28 1</ambient><diffuse>0.38 0.45 0.28 1</diffuse></material></visual>
+        <collision name="c"><geometry><box><size>5 3.5 2.2</size></box></geometry><pose>0 0 1.1 0 0 0</pose></collision>
+      </link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         COMPOUND — Supply Crates
+         ═══════════════════════════════════════ -->
+    <model name="crate_cluster">
+      <static>true</static><pose>83 12 0 0 0 0</pose>
+      <link name="link">
+        <visual name="c1"><geometry><box><size>1.2 1.2 1.0</size></box></geometry><pose>0 0 0.5 0 0 0</pose>
+          <material><ambient>0.55 0.42 0.22 1</ambient><diffuse>0.55 0.42 0.22 1</diffuse></material></visual>
+        <visual name="c2"><geometry><box><size>1.2 1.2 1.0</size></box></geometry><pose>1.4 0 0.5 0 0 0.3</pose>
+          <material><ambient>0.50 0.38 0.20 1</ambient><diffuse>0.50 0.38 0.20 1</diffuse></material></visual>
+        <visual name="c3"><geometry><box><size>1.2 1.2 1.0</size></box></geometry><pose>0.7 0 1.5 0 0 0.1</pose>
+          <material><ambient>0.52 0.40 0.21 1</ambient><diffuse>0.52 0.40 0.21 1</diffuse></material></visual>
+        <collision name="col"><geometry><box><size>3 2 2.0</size></box></geometry><pose>0.7 0 1 0 0 0</pose></collision>
+      </link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         NATURAL FIRE EFFECTS
+         (placed at camp, not at vehicle targets)
+         ═══════════════════════════════════════ -->
+
+    <!-- Campfire #1 — near tents -->
+    <model name="campfire_1">
+      <static>true</static><pose>80 23 0 0 0 0</pose>
+      <link name="link">
+        <visual name="logs">
+          <geometry><cylinder><radius>0.28</radius><length>0.08</length></cylinder></geometry>
+          <pose>0 0 0.04 0 0 0</pose>
+          <material><ambient>0.28 0.18 0.08 1</ambient><diffuse>0.28 0.18 0.08 1</diffuse></material>
+        </visual>
+        <particle_emitter name="fire" type="point">
+          <pose>0 0 0.15 0 0 0</pose>
+          <emitting>true</emitting>
+          <particle_size>0.22 0.22 0.22</particle_size>
+          <lifetime>0.8</lifetime>
+          <rate>18</rate>
+          <min_velocity>0.3</min_velocity>
+          <max_velocity>1.1</max_velocity>
+          <color_start>1.0 0.65 0.0 1</color_start>
+          <color_end>0.55 0.08 0.0 0</color_end>
+          <scale_rate>1.3</scale_rate>
+          <material><diffuse>1 0.5 0 1</diffuse><emissive>1 0.4 0 1</emissive></material>
+        </particle_emitter>
+      </link>
+    </model>
+
+    <!-- Burning Barrel — enemy camp perimeter -->
+    <model name="burning_barrel">
+      <static>true</static><pose>77 -4 0 0 0 0</pose>
+      <link name="barrel_body">
+        <visual name="barrel">
+          <geometry><cylinder><radius>0.28</radius><length>0.85</length></cylinder></geometry>
+          <pose>0 0 0.42 0 0 0</pose>
+          <material><ambient>0.20 0.18 0.15 1</ambient><diffuse>0.20 0.18 0.15 1</diffuse><specular>0.4 0.4 0.4 1</specular></material>
+        </visual>
+        <collision name="col"><geometry><cylinder><radius>0.28</radius><length>0.85</length></cylinder></geometry><pose>0 0 0.42 0 0 0</pose></collision>
+        <!-- fire from barrel top -->
+        <particle_emitter name="barrel_fire" type="point">
+          <pose>0 0 0.92 0 0 0</pose>
+          <emitting>true</emitting>
+          <particle_size>0.18 0.18 0.18</particle_size>
+          <lifetime>0.55</lifetime>
+          <rate>30</rate>
+          <min_velocity>0.4</min_velocity>
+          <max_velocity>1.4</max_velocity>
+          <color_start>1.0 0.55 0.0 1</color_start>
+          <color_end>0.6 0.05 0.0 0</color_end>
+          <scale_rate>1.1</scale_rate>
+          <material><diffuse>1 0.5 0 1</diffuse><emissive>1 0.35 0 1</emissive></material>
+        </particle_emitter>
+      </link>
+      <link name="smoke_link">
+        <pose>0 0 1.8 0 0 0</pose>
+        <particle_emitter name="barrel_smoke" type="point">
+          <emitting>true</emitting>
+          <particle_size>0.35 0.35 0.35</particle_size>
+          <lifetime>2.5</lifetime>
+          <rate>8</rate>
+          <min_velocity>0.5</min_velocity>
+          <max_velocity>1.8</max_velocity>
+          <color_start>0.12 0.12 0.12 0.85</color_start>
+          <color_end>0.06 0.06 0.06 0</color_end>
+          <scale_rate>1.6</scale_rate>
+          <material><diffuse>0.1 0.1 0.1 1</diffuse></material>
+        </particle_emitter>
+      </link>
+    </model>
+
+    <!-- Torch pole at compound gate #1 -->
+    <model name="torch_1">
+      <static>true</static><pose>72 3 0 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><geometry><cylinder><radius>0.06</radius><length>2.8</length></cylinder></geometry>
+          <pose>0 0 1.4 0 0 0</pose>
+          <material><ambient>0.35 0.25 0.15 1</ambient><diffuse>0.35 0.25 0.15 1</diffuse></material>
+        </visual>
+        <collision name="col"><geometry><cylinder><radius>0.06</radius><length>2.8</length></cylinder></geometry><pose>0 0 1.4 0 0 0</pose></collision>
+        <particle_emitter name="flame" type="point">
+          <pose>0 0 2.95 0 0 0</pose>
+          <emitting>true</emitting>
+          <particle_size>0.12 0.12 0.12</particle_size>
+          <lifetime>0.45</lifetime>
+          <rate>28</rate>
+          <min_velocity>0.2</min_velocity>
+          <max_velocity>0.7</max_velocity>
+          <color_start>1.0 0.72 0.0 1</color_start>
+          <color_end>0.85 0.18 0.0 0</color_end>
+          <scale_rate>0.7</scale_rate>
+          <material><diffuse>1 0.6 0 1</diffuse><emissive>1 0.5 0 1</emissive></material>
+        </particle_emitter>
+      </link>
+    </model>
+
+    <!-- Torch pole at compound gate #2 -->
+    <model name="torch_2">
+      <static>true</static><pose>72 -3 0 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><geometry><cylinder><radius>0.06</radius><length>2.8</length></cylinder></geometry>
+          <pose>0 0 1.4 0 0 0</pose>
+          <material><ambient>0.35 0.25 0.15 1</ambient><diffuse>0.35 0.25 0.15 1</diffuse></material>
+        </visual>
+        <collision name="col"><geometry><cylinder><radius>0.06</radius><length>2.8</length></cylinder></geometry><pose>0 0 1.4 0 0 0</pose></collision>
+        <particle_emitter name="flame" type="point">
+          <pose>0 0 2.95 0 0 0</pose>
+          <emitting>true</emitting>
+          <particle_size>0.12 0.12 0.12</particle_size>
+          <lifetime>0.45</lifetime>
+          <rate>28</rate>
+          <min_velocity>0.2</min_velocity>
+          <max_velocity>0.7</max_velocity>
+          <color_start>1.0 0.72 0.0 1</color_start>
+          <color_end>0.85 0.18 0.0 0</color_end>
+          <scale_rate>0.7</scale_rate>
+          <material><diffuse>1 0.6 0 1</diffuse><emissive>1 0.5 0 1</emissive></material>
+        </particle_emitter>
+      </link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         URBAN BUILDINGS (tactical positions)
+         ═══════════════════════════════════════ -->
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/House%201</uri>
+      <name>house_1</name><pose>30 25 0 0 0 0</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/House%201</uri>
+      <name>house_2</name><pose>50 -25 0 0 0 3.14</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/House%201</uri>
+      <name>house_3</name><pose>25 -14 0 0 0 1.57</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/House%201</uri>
+      <name>house_4</name><pose>62 20 0 0 0 -0.8</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/House%201</uri>
+      <name>house_5</name><pose>10 -30 0 0 0 0.5</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/House%201</uri>
+      <name>house_6</name><pose>68 -18 0 0 0 1.9</pose>
+    </include>
+
+    <!-- ═══════════════════════════════════════
+         ADDITIONAL CONVOY / DECOY VEHICLES
+         ═══════════════════════════════════════ -->
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Pickup</uri>
+      <name>decoy_pickup_1</name><pose>60 12 0.1 0 0 -0.5</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Pickup</uri>
+      <name>decoy_pickup_2</name><pose>44 -20 0.1 0 0 1.2</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Pickup</uri>
+      <name>decoy_pickup_3</name><pose>73 -14 0.1 0 0 0.3</pose>
+    </include>
+
+    <!-- ═══════════════════════════════════════
+         DESERT TERRAIN — Boulder field
+         ═══════════════════════════════════════ -->
+    <model name="boulder_1"><static>true</static><pose>15 18 0 0 0 0</pose>
+      <link name="l"><visual name="v"><geometry><sphere><radius>1.8</radius></sphere></geometry>
+        <pose>0 0 0.8 0 0 0</pose><material><ambient>0.62 0.56 0.44 1</ambient><diffuse>0.62 0.56 0.44 1</diffuse></material></visual>
+        <collision name="c"><geometry><sphere><radius>1.8</radius></sphere></geometry><pose>0 0 0.8 0 0 0</pose></collision></link>
+    </model>
+    <model name="boulder_2"><static>true</static><pose>20 -22 0 0 0 0</pose>
+      <link name="l"><visual name="v"><geometry><sphere><radius>1.2</radius></sphere></geometry>
+        <pose>0 0 0.6 0 0 0</pose><material><ambient>0.60 0.54 0.42 1</ambient><diffuse>0.60 0.54 0.42 1</diffuse></material></visual>
+        <collision name="c"><geometry><sphere><radius>1.2</radius></sphere></geometry><pose>0 0 0.6 0 0 0</pose></collision></link>
+    </model>
+    <model name="boulder_3"><static>true</static><pose>38 15 0 0 0 0</pose>
+      <link name="l"><visual name="v"><geometry><sphere><radius>2.2</radius></sphere></geometry>
+        <pose>0 0 1.0 0 0 0</pose><material><ambient>0.65 0.58 0.45 1</ambient><diffuse>0.65 0.58 0.45 1</diffuse></material></visual>
+        <collision name="c"><geometry><sphere><radius>2.2</radius></sphere></geometry><pose>0 0 1.0 0 0 0</pose></collision></link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         PERIMETER CONES (8 total, 2 arcs)
+         ═══════════════════════════════════════ -->
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Construction Cone</uri>
+      <name>cone_1</name><pose>78  6 0 0 0 0</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Construction Cone</uri>
+      <name>cone_2</name><pose>78 -6 0 0 0 0</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Construction Cone</uri>
+      <name>cone_3</name><pose>82  6 0 0 0 0</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Construction Cone</uri>
+      <name>cone_4</name><pose>82 -6 0 0 0 0</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Construction Cone</uri>
+      <name>cone_5</name><pose>90 14 0 0 0 0</pose>
+    </include>
+    <include>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Construction Cone</uri>
+      <name>cone_6</name><pose>88 -16 0 0 0 0</pose>
+    </include>
+
+    <!-- ═══════════════════════════════════════
+         HELIPAD (at drone base)
+         ═══════════════════════════════════════ -->
+    <model name="helipad">
+      <static>true</static><pose>-5 0 0.01 0 0 0</pose>
+      <link name="link">
+        <visual name="pad">
+          <geometry><cylinder><radius>5</radius><length>0.02</length></cylinder></geometry>
+          <material><ambient>0.18 0.18 0.18 1</ambient><diffuse>0.18 0.18 0.18 1</diffuse></material>
+        </visual>
+        <visual name="H_bar_1">
+          <geometry><box><size>4 0.6 0.03</size></box></geometry>
+          <pose>0 0 0.025 0 0 0</pose>
+          <material><ambient>0.9 0.9 0.9 1</ambient><diffuse>0.9 0.9 0.9 1</diffuse></material>
+        </visual>
+        <visual name="H_bar_2">
+          <geometry><box><size>0.6 3 0.03</size></box></geometry>
+          <pose>-1.2 0 0.025 0 0 0</pose>
+          <material><ambient>0.9 0.9 0.9 1</ambient><diffuse>0.9 0.9 0.9 1</diffuse></material>
+        </visual>
+        <visual name="H_bar_3">
+          <geometry><box><size>0.6 3 0.03</size></box></geometry>
+          <pose>1.2 0 0.025 0 0 0</pose>
+          <material><ambient>0.9 0.9 0.9 1</ambient><diffuse>0.9 0.9 0.9 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ═══════════════════════════════════════
+         DRONES — V-Formation spawn
+         drone0: Leader   (0,  0, 10)
+         drone1: L-wing   (-8, +7, 10)
+         drone2: R-wing   (-8, -7, 10)
+         drone3: Tail     (-16, 0, 13)
+         ═══════════════════════════════════════ -->
+
+    <include>
+      <uri>model://x500_kamikaze</uri>
+      <name>drone0</name>
+      <pose>0 0 10 0 0 0</pose>
+      <plugin filename="gz-sim-odometry-publisher-system"
+              name="gz::sim::systems::OdometryPublisher"><dimensions>3</dimensions></plugin>
+      <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
+        <topic>/model/drone0/cmd_vel</topic>
+      </plugin>
+    </include>
+
+    <include>
+      <uri>model://x500_kamikaze</uri>
+      <name>drone1</name>
+      <pose>-8 7 10 0 0 0</pose>
+      <plugin filename="gz-sim-odometry-publisher-system"
+              name="gz::sim::systems::OdometryPublisher"><dimensions>3</dimensions></plugin>
+      <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
+        <topic>/model/drone1/cmd_vel</topic>
+      </plugin>
+    </include>
+
+    <include>
+      <uri>model://x500_kamikaze</uri>
+      <name>drone2</name>
+      <pose>-8 -7 10 0 0 0</pose>
+      <plugin filename="gz-sim-odometry-publisher-system"
+              name="gz::sim::systems::OdometryPublisher"><dimensions>3</dimensions></plugin>
+      <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
+        <topic>/model/drone2/cmd_vel</topic>
+      </plugin>
+    </include>
+
+    <include>
+      <uri>model://x500_kamikaze</uri>
+      <name>drone3</name>
+      <pose>-16 0 13 0 0 0</pose>
+      <plugin filename="gz-sim-odometry-publisher-system"
+              name="gz::sim::systems::OdometryPublisher"><dimensions>3</dimensions></plugin>
+      <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
+        <topic>/model/drone3/cmd_vel</topic>
+      </plugin>
+    </include>
+
+    <include>
+      <uri>model://x500_kamikaze</uri>
+      <name>drone4</name>
+      <pose>-10 8 10 0 0 0</pose>
+      <plugin filename="gz-sim-odometry-publisher-system"
+              name="gz::sim::systems::OdometryPublisher"><dimensions>3</dimensions></plugin>
+      <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
+        <topic>/model/drone4/cmd_vel</topic>
+      </plugin>
+    </include>
+
+    <include>
+      <uri>model://x500_kamikaze</uri>
+      <name>drone5</name>
+      <pose>-10 -8 10 0 0 0</pose>
+      <plugin filename="gz-sim-odometry-publisher-system"
+              name="gz::sim::systems::OdometryPublisher"><dimensions>3</dimensions></plugin>
+      <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
+        <topic>/model/drone5/cmd_vel</topic>
+      </plugin>
+    </include>
+
+  </world>
+</sdf>
